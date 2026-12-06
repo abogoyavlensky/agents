@@ -4,12 +4,12 @@ Return **only** the findings, in the exact template below, most severe first. No
 no closing remarks. Another model parses this output by its headings and field names, and a finding
 outside the template is lost.
 
-Use the id prefix given in the round context (for example `C`), numbered from 1.
+Use the id prefix given in the round context (for example `X`), numbered from 1.
 
 ## Findings
 
 ```markdown
-### C1: <the mechanism you established, in one line>
+### X1: <the mechanism you established, in one line>
 - location: <path>:<line> | <path>:<line>-<end_line> | <path> | —
 - severity: critical | major | minor
 - confidence: <0-100>
@@ -24,7 +24,7 @@ infer from it.>
 Example:
 
 ```markdown
-### C2: Backoff delay is never reset after a successful attempt
+### X2: Backoff delay is never reset after a successful attempt
 - location: app/sync/worker.go:88
 - severity: major
 - confidence: 85
@@ -49,7 +49,7 @@ Something you could not settle from the code and the context, where the answer c
 is a defect. Use `?` after the id and only a location and a body:
 
 ```markdown
-### C3?: Is `Config.Timeout` meant to be seconds or milliseconds?
+### X3?: Is `Config.Timeout` meant to be seconds or milliseconds?
 - location: app/config.go:41
 
 The new caller at client.go:20 passes `5000`; every other caller passes values under 60.

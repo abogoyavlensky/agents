@@ -1,6 +1,6 @@
 ---
 name: panel-review
-description: Structured multi-model review of local work. A panel of Claude subagents and codex reviews the same subject with the same prompt, their findings are merged, and a fresh verifier re-checks every finding before it is reported. Reviews uncommitted changes, the current branch vs main, a commit or range, or a plan, design or spec document. Modes - focused (default; bugs and goal-fit on Claude and codex), full (every lens - bugs, impl, quality, minimal, security, docs, tests, adversarial), plan (for documents). Use this whenever the user asks to review code, changes, a branch, a commit or a plan, to audit a diff, for a second opinion or what codex thinks of the changes, or asks "is this ready to ship" or "anything wrong with this" - even without the word review. It is also the review checkpoint that executing-plans, makegoal and fastplan run. Local and read-only; not the cloud /code-review ultra.
+description: Structured multi-model review of local work. Codex finders review the subject with fixed lens prompts, one Claude Opus finder adds an independent second opinion in full mode (and stands in when codex fails), their findings are merged, and a fresh Claude verifier re-checks every finding before it is reported. Reviews uncommitted changes, the current branch vs main, a commit or range, or a plan, design or spec document. Modes - focused (default; bugs and goal-fit on codex), full (every lens - bugs, impl, quality, minimal, security, docs, tests, adversarial - on codex, plus Opus with all of them), plan (for documents, on codex). Use this whenever the user asks to review code, changes, a branch, a commit or a plan, to audit a diff, for a second opinion or what codex thinks of the changes, or asks "is this ready to ship" or "anything wrong with this" - even without the word review. It is also the review checkpoint that executing-plans, makegoal and fastplan run. Local and read-only; not the cloud /code-review ultra.
 ---
 
 # panel-review
@@ -8,12 +8,14 @@ description: Structured multi-model review of local work. A panel of Claude suba
 A review from one model in one pass varies with whatever that model looked at that time, and nothing
 checks its findings. This skill makes a review repeatable instead:
 
-1. **Find.** Several finders review the same subject in parallel: Claude subagents and codex, each
-   carrying named *lenses*. They get identical prompts built from the files in `references/`, so two
-   runs ask the same questions against the same severity bar.
-2. **Merge.** You dedupe the findings and raise confidence where independent finders agree.
-3. **Verify.** Fresh subagents re-check every finding against the code and return one verdict each.
-   This is what makes the output trustworthy: a finding the verifier rejects never reaches the user.
+1. **Find.** Codex finders review the subject in parallel, each carrying named *lenses*; in full mode
+   one Claude Opus finder reviews it with every lens at the same time. They get identical prompts
+   built from the files in `references/`, so two runs ask the same questions against the same
+   severity bar.
+2. **Merge.** You dedupe the findings and raise confidence where the two models agree.
+3. **Verify.** Fresh Claude subagents re-check every finding against the code and return one verdict
+   each. This is what makes the output trustworthy: a finding has to convince a second model before
+   it reaches the user, and one the verifier rejects never does.
 4. **Report.** You write `report.md` and either brief the user or hand a gating list back to the
    calling skill.
 
@@ -23,15 +25,21 @@ folder shows why.
 
 ## Modes
 
-| mode | finders (id prefix: lenses) | verifiers |
-|---|---|---|
-| `focused` (default) | `C`: bugs, impl (Claude) · `X`: bugs, impl (codex) | 1 |
-| `full` | `B`: bugs, impl · `Q`: quality, minimal, security · `D`: docs, tests (all Claude) · `X`: adversarial (codex) | 1 per top-level directory, max 3 |
-| `plan` | `C`: plan, grounding (Claude) · `X`: plan, grounding (codex) | 1 |
+| mode | finders (id prefix: lenses) | fallback if codex fails | verifiers |
+|---|---|---|---|
+| `focused` (default) | `X`: bugs, impl (codex) | `O`: bugs, impl (Opus) | 1 |
+| `full` | `XB`: bugs, impl · `XQ`: quality, minimal, security · `XD`: docs, tests · `XA`: adversarial (all codex) · `O`: all eight lenses (Opus) | none; `O` already runs | stage 1: 1 per top-level directory, max 3 · stage 2: 1 |
+| `plan` | `X`: plan, grounding (codex) | `O`: plan, grounding (Opus) | 1 |
 
-In `focused` and `plan` both finders carry the same lenses on different models, so when they agree,
-the agreement is real corroboration. Use `full` when the user says "full", "thorough", "everything" or
-"before merge". Use `plan` whenever the subject is a document, not a diff. Otherwise use `focused`.
+Every id starting with `X` is codex; `O` is Claude Opus. Codex does the finding because it is fast and
+its budget is spare, while Claude usage is kept for verification, where a second model judging
+codex's findings is what makes the review trustworthy. Full mode adds Opus as an independent second
+opinion: it carries every lens, so any codex finding can be corroborated by the other model, and
+agreement across models is the strongest signal the panel gives. In focused and plan, `O` runs only
+when codex has failed (Step 3), so a lapsed codex login degrades the round instead of stopping it.
+
+Use `full` when the user says "full", "thorough", "everything" or "before merge". Use `plan` whenever
+the subject is a document, not a diff. Otherwise use `focused`.
 
 Lens files live in `references/lenses/`. Code modes use `references/preamble-code.md`; plan mode uses
 `references/preamble-plan.md`.
@@ -114,37 +122,51 @@ In the round folder, write:
 
 Then build every finder's prompt in **one** Bash call, concatenating the preamble, the finder's lenses,
 the finding template and the context, plus the finder's id prefix. `<skill-dir>` is the base directory
-printed when this skill loaded. For focused mode:
+printed when this skill loaded. Every mode lists its finders as `<prefix>:<lenses>`, with the same
+loop:
 
 ```bash
-R=.tmp/review/<task>/<round>; S=<skill-dir>/references
-for P in C X; do { cat $S/preamble-code.md $S/lenses/bugs.md $S/lenses/impl.md $S/finding-template.md $R/context.md; printf '\nYour finding id prefix: %s\n' "$P"; } > $R/prompt-$P.md; done
+R=.tmp/review/<task>/<round>; S=<skill-dir>/references; PRE=preamble-code.md
+FINDERS=("X:bugs impl" "O:bugs impl")                       # focused
+# FINDERS=("XB:bugs impl" "XQ:quality minimal security" "XD:docs tests" "XA:adversarial" "O:bugs impl quality minimal security docs tests adversarial")   # full
+# PRE=preamble-plan.md; FINDERS=("X:plan grounding" "O:plan grounding")   # plan
+for F in "${FINDERS[@]}"; do P=${F%%:*}; { cat $S/$PRE; for L in ${F#*:}; do cat $S/lenses/$L.md; done; cat $S/finding-template.md $R/context.md; printf '\nYour finding id prefix: %s\n' "$P"; } > $R/prompt-$P.md; done
 ```
 
-For other modes, use the same shape with that mode's preamble and give each finder the lenses from
-the Modes table. In full mode, for example, `prompt-Q.md` is `preamble-code.md` + `quality.md` +
-`minimal.md` + `security.md` + the template + the context. In plan mode, both finders get
-`preamble-plan.md` + `plan.md` + `grounding.md`, and `context.md` names `preamble-plan.md`.
+In plan mode `context.md` names `preamble-plan.md`. Focused and plan compose `prompt-O.md` up front
+even though `O` runs only as the fallback. It is then identical to `prompt-X.md` except for the
+prefix line, so a fallback round asks exactly the questions codex would have.
 
 Building prompts from files, not retyping them, is what keeps every finder's instructions identical,
 and the composed `prompt-<P>.md` stays on record.
 
 ## Step 3: Find
 
-Launch every finder **in one message**, so they run at the same time and none sees another's output:
+Launch every finder of the mode **in one message**, so they run at the same time and none sees
+another's output:
 
-- **Claude finders**: Agent tool, `subagent_type: general-purpose`, `run_in_background: true`, with the
-  prompt: *"Read /abs/.../prompt-C.md and follow it exactly. Return only the findings, in the template
-  it gives."*
-- **Codex finder**: read `references/codex.md` and follow it. It covers the exact command, why it must
-  start with `codex`, the sandbox flag and what counts as a failure.
+- **Codex finders** (`X`, or `XB` `XQ` `XD` `XA` in full): read `references/codex.md` and follow it.
+  It covers the exact command (one Bash call per finder), why it must start with `codex`, the sandbox
+  flag and what counts as a failure. Each run writes its own `finder-<P>.md`.
+- **Opus finder** (`O`, full mode only at launch): Agent tool, `subagent_type: general-purpose`,
+  `model: "opus"`, `run_in_background: true`, with the prompt: *"Read /abs/.../prompt-O.md and follow
+  it exactly. Return only the findings, in the template it gives."* Set the model explicitly so the
+  second opinion is Opus whatever model the session runs on. Write its final message verbatim to
+  `finder-O.md`.
 
-Wait for every completion notification; do not poll. Write each Claude finder's final message
-verbatim to `finder-<P>.md`. Codex writes `finder-X.md` itself.
+Do not poll; the harness notifies you as each finder finishes. You do not have to wait for all of
+them before acting: in full mode Opus is usually slower than codex, so Steps 4 and 5 run in two stages
+(see there) and the codex findings are being verified while Opus is still reading.
 
-When codex fails, continue with the Claude finders and record `missing reviewer: X (<reason>)`.
-A missing second opinion weakens the round, but it is still a review. If **every** finder failed,
-stop and report that as an error. An empty review must never pass as a clean one.
+**When codex fails** (as `codex.md` defines it: after the one flag-drift retry, not on "No findings."):
+
+- **focused and plan**: launch the Opus finder now with `prompt-O.md`, exactly as above, and record
+  `missing reviewer: X (<reason>) · fallback: O`. The round continues on Opus alone.
+- **full**: continue with the finders that did report and record `missing reviewer: XQ (<reason>)`.
+  Opus is already running, so there is nothing to fall back to.
+
+A missing reviewer weakens the round, but it is still a review. If **every** finder failed, the
+fallback included, stop and report that as an error. An empty review must never pass as a clean one.
 
 ## Step 4: Merge
 
@@ -152,14 +174,22 @@ Read `references/merge.md` and follow it to write `merged.md`. It is bookkeeping
 questions and pre-existing findings, dedupe, apply the confidence formula, take the highest severity,
 drop nothing, and judge nothing. If no findings remain, skip verify and go to Step 6.
 
+**Two stages in full mode.** As soon as every codex finder has finished (reported or failed) while
+Opus is still running, merge the codex findings (stage 1) and go straight to Step 5 for them. Tell the
+user in one line, e.g. *"codex: 6 findings merged and verifying, waiting on Opus"*. When Opus returns,
+merge its findings into the same `merged.md` (stage 2, see `merge.md`) and verify only what stage 2
+sent on. If Opus finishes first or together with codex, merge everything in one stage. Focused and
+plan always have one stage.
+
 ## Step 5: Verify
 
-Split the merged findings into groups: one group in focused and plan mode; in full mode, one group per
-top-level directory, merging the smallest ones until there are at most three. A verifier that sees
-only its own group cannot anchor on a neighbouring finding.
+Split the findings to verify into groups: one group in focused and plan mode; in full mode stage 1,
+one group per top-level directory, merging the smallest ones until there are at most three; in full
+mode stage 2, one more group for whatever stage 2 sent on. A verifier that sees only its own group
+cannot anchor on a neighbouring finding.
 
-For each group `<n>`, write its `M` blocks verbatim to `verify-group-<n>.md`, then compose the
-prompt and launch the verifiers in one message:
+For each group `<n>` (stage 2's group takes the next number), write its `M` blocks verbatim to
+`verify-group-<n>.md`, then compose the prompt and launch that stage's verifiers in one message:
 
 ```bash
 R=.tmp/review/<task>/<round>; S=<skill-dir>/references
@@ -173,9 +203,12 @@ once for the missing ids. The round is not finished yet, so this stays inside th
 costs no round from the cap. If it fails again, mark those findings `unverified` and record
 `missing verifier: <n> (<reason>)`. Never drop the findings.
 
+Verifiers stay Claude (the session model) on purpose: in focused and plan the finder is codex, so
+every finding is still judged by a second model before it can gate.
+
 ## Step 6: Report and present
 
-Apply the verdicts (a `refined` verdict's corrected fields replace the originals), then read
+Wait until every finder and every verifier of every stage has returned. Then apply the verdicts (a `refined` verdict's corrected fields replace the originals), then read
 `references/report.md` and follow it. It defines what gates, the `report.md` template, and the two
 ways to finish:
 

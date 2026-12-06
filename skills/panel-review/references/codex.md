@@ -1,20 +1,25 @@
-# Running codex as a finder
+# Running codex finders
 
-Read this before launching the `X` finder. Codex gets the same composed prompt as the Claude finders,
-on stdin, through plain `codex exec`. Not `codex exec review`: that one uses codex's built-in review
+Read this before launching the codex finders: `X` in focused and plan mode, `XB` `XQ` `XD` `XA` in
+full mode. Each one is its own `codex exec` process that gets its composed `prompt-<P>.md` on stdin,
+through plain `codex exec`. Not `codex exec review`: that one uses codex's built-in review
 prompt, which would ignore our lenses, severity bar and template. It also refuses a custom prompt
 together with `--uncommitted` or `--commit`.
 
 ## The command
 
-Run it through the Bash tool with `run_in_background: true`. The harness notifies you when it exits,
-so do not poll.
+Run each finder as its own Bash call with `run_in_background: true`, all of them in the same message
+as the other finders. The harness notifies you as each one exits, so do not poll. For finder `<P>`:
 
 ```bash
-codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox -o .tmp/review/<task>/<round>/finder-X.md - < .tmp/review/<task>/<round>/prompt-X.md > .tmp/review/<task>/<round>/codex-X.log 2>&1
+codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox -o .tmp/review/<task>/<round>/finder-<P>.md - < .tmp/review/<task>/<round>/prompt-<P>.md > .tmp/review/<task>/<round>/codex-<P>.log 2>&1
 ```
 
-- `-o` writes codex's final message, which is the findings, straight to `finder-X.md`.
+In full mode that is four calls, identical except for `XB`, `XQ`, `XD`, `XA` in the three paths. Do
+not chain them into one call with `&` or `;`: a single call would not start with `codex exec` for
+each run, and you would get one notification for four processes.
+
+- `-o` writes codex's final message, which is the findings, straight to `finder-<P>.md`.
 - `-` reads the prompt from stdin.
 - Leave `-m` unset. Codex uses the model in `~/.codex/config.toml`; pass `-m` only when the user asks
   for a specific model.
@@ -40,18 +45,26 @@ writes and review is a reading task.
 
 Codex CLI flags change between versions. If a run exits 2 with "unexpected argument" or "cannot be
 used with" in the log, run `codex exec --help`, fix or drop the offending flag, and relaunch **once**.
-Do not keep retrying the same command.
+Do not keep retrying the same command. When one of the full-mode runs hits flag drift, the others
+almost certainly did too: fix the flag once and relaunch every run that failed that way.
 
 ## When codex fails
 
-Codex is one finder of several. Its failure costs the round a second opinion, but it does not end the
-review. Mark it missing and continue with the Claude finder(s) when any of these holds:
+A codex finder has failed when any of these holds:
 
 - the exit code is non-zero after the one flag-drift retry (auth lapsed, network, quota)
-- `finder-X.md` is missing or empty
-- `finder-X.md` says codex could not read the code or run commands (the broken-sandbox case). "No
-  findings." and "I could not look" are different results, and only the first is evidence
+- `finder-<P>.md` is missing or empty
+- `finder-<P>.md` says codex could not read the code or run commands (the broken-sandbox case). "No
+  findings." and "I could not look" are different results, and only the first is evidence. A clean
+  "No findings." is a success and never triggers the fallback
 
-Record `missing reviewer: X (<reason, quoted from codex-X.log or finder-X.md>)` in `merged.md` and
-`report.md`, and say it in the brief. If every finder failed, the round is an error, not a clean
-review. Report it that way.
+Record `missing reviewer: <P> (<reason, quoted from codex-<P>.log or finder-<P>.md>)` in `merged.md`
+and `report.md`, and say it in the brief. What happens next depends on the mode:
+
+- **focused and plan**: `X` is the only finder, so launch the Opus fallback `O` with `prompt-O.md`
+  (SKILL.md, Step 3) and add `· fallback: O` to the record. Do not retry codex beyond the flag-drift
+  retry; a lapsed login or exhausted quota will not fix itself within the round.
+- **full**: continue with the finders that reported. Opus is already one of them.
+
+If every finder failed, the fallback included, the round is an error, not a clean review. Report it
+that way.

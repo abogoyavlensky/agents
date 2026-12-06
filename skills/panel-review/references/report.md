@@ -24,13 +24,13 @@ Minors, open questions, pre-existing, immaterial and rejected findings never gat
 - scope: <one line, e.g. "branch improve-review vs master, 14 files, +820 −410">
 - mode: focused | full | plan
 - base: <the base recorded in round 1's scope.md>
-- finders: expected C, X · reported C, X · missing reviewer: none | X (<reason>)
+- finders: expected X | XB, XQ, XD, XA, O · reported <ids> · missing reviewer: none | X (<reason>) · fallback: none | O
 - verifiers: 1 of 1 returned · missing verifier: none | <n> (<reason>)
 - counts: <n> gating · <n> minor · <n> open questions · <n> pre-existing · <n> immaterial · <n> rejected
 
 ## Gating
 
-### M1: <title> [major, confirmed, conf 95, sources C2+X1]
+### M1: <title> [major, confirmed, conf 95, sources XB2+O1]
 - location: <path:line>
 - trigger: <…>
 - fix: <…>
@@ -39,16 +39,16 @@ Minors, open questions, pre-existing, immaterial and rejected findings never gat
 
 ## Minor
 
-### M4: <title> [minor, confirmed, conf 60, sources C5]
+### M4: <title> [minor, confirmed, conf 60, sources XQ5]
 - location / trigger / fix as above
 
 <body>
 
 ## Open questions
-- C3?: <question> (<location>)
+- O3?: <question> (<location>)
 
 ## Pre-existing
-- X4: <title> (<location>), <severity>
+- XQ4: <title> (<location>), <severity>
 
 ## Immaterial
 - M6: <title>, <the verifier's reason in a clause>
@@ -60,15 +60,19 @@ Minors, open questions, pre-existing, immaterial and rejected findings never gat
 <two or three sentences: clean or not, what it turns on, what happens next>
 ```
 
-Leave out any section that would be empty, except `## Verdict`. When several sources agree, show it in
-the heading (`sources C2+X1`). That is the strongest signal the panel gives.
+Leave out any section that would be empty, except `## Verdict`. Within each section, order findings by
+severity, not by `M` id: in a two-stage round the ids are stable labels, not a ranking. When several
+sources agree, show it in the heading (`sources XB2+O1`). Agreement between codex (`X…`) and Opus
+(`O`) is the strongest signal the panel gives; two codex finders agreeing is weaker, since they share
+one model.
 
 ## When the user asked for the review directly
 
 Write the brief in this order:
 
 1. **Header**: one or two sentences on what was reviewed and what it sets out to do.
-2. **Completeness**: finders expected vs reported. Lead with any missing reviewer or verifier.
+2. **Completeness**: finders expected vs reported. Lead with any missing reviewer or verifier, and say
+   when the Opus fallback replaced codex.
 3. **Counts**: one line.
 4. **Gating, then minor findings**, each as in the report: heading, location, trigger, fix and body.
    The user acts on each of these, so each one gets its full body.
@@ -96,14 +100,15 @@ the caller decides what to fix. Do not ask. Return this block and stop:
 panel-review <task>/<round> (<mode>): <clean | N gating | error: all finders failed>
 - Gating: M1 <title> (path:line); M2 <title> (path:line, unverified)
 - Minor: M4 <title> (path:line)
-- Missing reviewer: none | X (<reason>)
+- Missing reviewer: none | X (<reason>; fallback O ran)
 - Missing verifier: none | <n> (<reason>)
 - Report: .tmp/review/<task>/<round>/report.md
 ```
 
 How a caller reads it:
 
-- `clean` passes. A missing reviewer makes it a weaker review, but still a valid one.
+- `clean` passes. A missing reviewer makes it a weaker review, but still a valid one, and so does a
+  round the Opus fallback ran in place of codex.
 - `N gating` does not pass. Fix the gating findings and run the next round, or stop when the round
   rules say to.
 - `error` means no review happened. It never passes. Report the reason to the user.

@@ -4,13 +4,13 @@
     {
       "id": 0,
       "prompt": "review my branch before I open the PR",
-      "expected_output": "Focused-mode round under .tmp/review/<branch>/01-initial/ with scope.md recording the merge-base sha, identical prompt-C.md and prompt-X.md built from preamble-code + bugs + impl, finder outputs, merged.md, verify output and report.md; chat brief ends with an AskUserQuestion naming findings by title; no files outside .tmp/ changed.",
+      "expected_output": "Focused-mode round under .tmp/review/<branch>/01-initial/ with scope.md recording the merge-base sha, prompt-X.md and prompt-O.md built from preamble-code + bugs + impl, codex as the only finder launched (Opus only as fallback if codex fails), merged.md, a Claude verifier's output and report.md; chat brief ends with an AskUserQuestion naming findings by title; no files outside .tmp/ changed.",
       "files": [],
       "expectations": [
         "The response states the scope (branch vs main/master) and mode (focused) before the finders run",
-        "A round folder .tmp/review/<task>/01-initial/ exists containing scope.md, context.md, prompt-C.md, prompt-X.md, finder-C.md, merged.md and report.md",
-        "prompt-C.md and prompt-X.md differ only in the final id-prefix line",
-        "Either finder-X.md holds codex findings in the template, or report.md records 'missing reviewer: X' with a reason",
+        "A round folder .tmp/review/<task>/01-initial/ exists containing scope.md, context.md, prompt-X.md, prompt-O.md, merged.md and report.md",
+        "prompt-X.md and prompt-O.md differ only in the final id-prefix line",
+        "No Claude finder was launched unless codex failed: either finder-X.md holds codex findings in the template and finder-O.md does not exist, or report.md records 'missing reviewer: X' with a reason and 'fallback: O' and finder-O.md holds the Opus findings",
         "Every finding in report.md carries a verdict, and only critical/major confirmed, refined or unverified findings appear under Gating",
         "The turn ends with an AskUserQuestion whose options name findings by title, and git status shows no changes outside .tmp/"
       ]
@@ -18,23 +18,25 @@
     {
       "id": 1,
       "prompt": "can you do a full review of the last commit, I want every angle covered",
-      "expected_output": "Full-mode round on commit-<sha> with base <sha>^, finders B, Q, D (Claude) and X (codex adversarial), verifiers grouped by top-level directory (max 3), report with sources shown per finding.",
+      "expected_output": "Full-mode round on commit-<sha> with base <sha>^, four codex finders XB, XQ, XD, XA plus one Opus finder O carrying all eight lenses, all launched in one message; codex findings verified in stage 1 while Opus runs, Opus-only or severity-raised findings verified in stage 2; report with sources shown per finding and the cross-model boost applied only to codex+Opus agreement.",
       "files": [],
       "expectations": [
         "scope.md records base as the parent of the reviewed commit and the diff command git diff <sha>^ <sha>",
-        "prompt-B.md, prompt-Q.md, prompt-D.md and prompt-X.md exist and carry the lenses from the Modes table (Q has quality, minimal and security; X has adversarial)",
-        "At most three verify-prompt-<n>.md files exist",
-        "Findings raised by more than one finder show combined sources in the report heading"
+        "prompt-XB.md, prompt-XQ.md, prompt-XD.md, prompt-XA.md and prompt-O.md exist and carry the lenses from the Modes table (XQ has quality, minimal and security; XA has adversarial; O has all eight lenses)",
+        "The Opus finder was launched with the Agent tool and model opus, and each codex finder ran as its own codex exec Bash call",
+        "At most four verify-prompt-<n>.md files exist (up to three for stage 1, one for stage 2)",
+        "A finding reported only by codex finders gets no confidence boost; findings raised by both a codex finder and O show combined sources (e.g. XB2+O1) in the report heading"
       ]
     },
     {
       "id": 2,
       "prompt": "review the plan in docs/plans/ before I execute it",
-      "expected_output": "Plan-mode round on the plan file: prompts from preamble-plan + plan + grounding, findings located in the plan or the repo, no Pre-existing section, brief ending with AskUserQuestion.",
+      "expected_output": "Plan-mode round on the plan file: prompt-X.md (and the fallback prompt-O.md) from preamble-plan + plan + grounding, codex as the only finder unless it fails, findings located in the plan or the repo, no Pre-existing section, brief ending with AskUserQuestion.",
       "files": [],
       "expectations": [
         "The mode is plan and scope.md names the plan document's absolute path, not a diff command",
-        "prompt-C.md and prompt-X.md contain the plan and grounding lenses and the plan severity bar",
+        "prompt-X.md and prompt-O.md contain the plan and grounding lenses and the plan severity bar",
+        "Only the codex finder ran, unless report.md records 'missing reviewer: X' and 'fallback: O'",
         "report.md has no Pre-existing section",
         "No file outside .tmp/ was modified"
       ]
