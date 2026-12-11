@@ -58,7 +58,7 @@ The whole shape should fit on about one page. That limit is what keeps it from t
 - **Decisions** — settled calls, one line of *why* each, so the implementer does not relitigate them and can apply the reasoning to new cases.
 - **Non-goals** — the fence. Put rejected options from the discussion here with their reason; they are the things an implementer is most tempted to "helpfully" add.
 - **Open** — small choices the implementer makes and records (an icon's exact shape, a label). Anything that would change behaviour is not Open — decide it or ask.
-- **Exit criteria** — from step 3: exact commands, the e2e expectations, which new flows need specs, and the owner-only checks.
+- **Exit criteria** — from step 3: exact commands, the e2e expectations, which new flows need specs, and the owner-only checks. Keep the template's Review line: `impl` runs `panel-review` focused on each checkpoint and full on the finished branch. Add to it only what this batch needs a reviewer to look at.
 - **Result** — left empty with a placeholder; `impl` fills it.
 
 ## Key principles

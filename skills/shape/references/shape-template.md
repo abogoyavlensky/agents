@@ -44,6 +44,7 @@ Origin: <where this came from: a discussion on <date>, backlog entries by path, 
 - **Check**: `<command>` passes (what CI runs).
 - **Tests**: <conventions for new tests near the touched code>.
 - **End to end**: <harness command, where specs live, which new flows need one, where screenshots land and what to compare them with — or, without a harness, how the agent drives the app itself>.
+- **Review**: `panel-review`, focused on each checkpoint and full on the whole branch at the end, with no gating findings left. <Anything reviewers should look at closely.>
 - **Owner checks**: <what only a human can verify, e.g. a real device or third-party client>.
 
 ## Result

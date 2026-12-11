@@ -21,6 +21,9 @@ each run, and you would get one notification for four processes.
 
 - `-o` writes codex's final message, which is the findings, straight to `finder-<P>.md`.
 - `-` reads the prompt from stdin.
+- **In a separate tree** (SKILL.md, "Reviewing in a separate tree"), add `-C` with the tree's
+  absolute path right after `codex exec`, and give `-o` and the prompt their absolute paths too, so
+  codex reads the reviewed commit and its output still lands in the round folder.
 - Leave `-m` unset. Codex uses the model in `~/.codex/config.toml`; pass `-m` only when the user asks
   for a specific model.
 
