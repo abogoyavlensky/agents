@@ -86,6 +86,24 @@ in history, `git diff <base>` would also sweep in every unrelated commit after i
 record `HEAD` at round 1 in `scope.md` as `fixes from: <sha>`. Later rounds then review two diffs: the
 original (`git diff <base> <end>`) and the fixes (`git diff <fixes-from>`).
 
+### Reviewing in a separate tree
+
+A caller that keeps working while the review runs (impl does) asks for a **separate tree**. The
+finders and verifiers then read a checkout of the reviewed commit, not the working tree, so unfinished
+work there reaches no reviewer. The scope must be a commit or a range; uncommitted changes cannot be
+reviewed this way.
+
+- **Round 1**: `git worktree add --detach .tmp/review/<task>/tree <end>`, where `<end>` is the last
+  commit reviewed. Run it in its own Bash call before Step 3.
+- **Later rounds**: the caller has committed its fixes and names the new end commit. Move the tree
+  there first: `git -C .tmp/review/<task>/tree checkout --detach <new end>`. The later-round diff,
+  `git diff <base>`, then covers exactly the original change and its fixes.
+- **Everything reads the tree**: `workdir` in `context.md` is its absolute path, and each codex finder
+  gets `-C <absolute tree path>` and absolute paths (`references/codex.md`). The round folders stay
+  beside the tree, in `.tmp/review/<task>/`.
+- **When the task ends** (a clean round, or the rounds stop), remove it:
+  `git worktree remove --force .tmp/review/<task>/tree`. The reports stay.
+
 ## Step 2: Prepare the round
 
 Pick a task name: the branch name, `commit-<shortsha>`, or the plan's file name without extension,
@@ -104,7 +122,7 @@ In the round folder, write:
 
   ```markdown
   # Round context
-  - workdir: /abs/path/to/repo
+  - workdir: /abs/path/to/repo   (or the separate tree, when the caller asked for one)
   - scope: /abs/.../scope.md
   - goal: /abs/.../goal.md | none provided
   - profile: /abs/docs/review-profile.md | /abs/AGENTS.md | none provided
